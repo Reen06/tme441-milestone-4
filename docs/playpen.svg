@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 680" width="920" height="680" role="img" aria-labelledby="title desc">
+  <title id="title">Milestone 4 playpen and return slots, viewed from above</title>
+  <desc id="desc">The field is 150 cm square. Home is at the lower left, facing right. Corner tags 1, 2 and 3 run clockwise from the upper left. A sample robot and four 8 cm cubes are shown. The 50 by 25 cm return area extends below the field from x = 50 to 100 cm. The inset shows the four planned pushes.</desc>
+  <style>
+    text { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 18px; fill: #172e43 }
+    .label { font-size: 20px; font-weight: bold }
+    .note { font-size: 16px; fill: #465e72 }
+    .dim { stroke: #52697a; stroke-width: 1.5; fill: none }
+    .bearing { stroke: #087e80; stroke-width: 2.5; stroke-dasharray: 8 7; fill: none }
+    .cube { fill: #ffd197; stroke: #aa4a00; stroke-width: 2.5 }
+    .number { font-weight: bold; text-anchor: middle; fill: #753600 }
+    .slot { fill: #076e70; stroke: white; stroke-width: 2 }
+    .slotnum { font-weight: bold; text-anchor: middle; fill: white }
+    .origin { fill: #076e70; font-weight: bold }
+  </style>
+  <rect width="920" height="680" rx="10" fill="#fff"/>
+
+  <!-- Scale 3.2 units/cm. (x, y) cm maps to (64 + 3.2x, 560 - 3.2y). -->
+  <g id="playpen">
+    <rect x="64" y="80" width="480" height="480" fill="#f6f9fc" stroke="#233f58" stroke-width="4"/>
+    <path d="M144 82V558 M224 82V558 M304 82V558 M384 82V558 M464 82V558
+             M66 160H542 M66 240H542 M66 320H542 M66 400H542 M66 480H542" fill="none" stroke="#d5e0ea" stroke-width="1.4"/>
+    <g class="dim">
+      <path d="M44 80H19 M44 560H19 M29 80V267 M29 373V560 M23 88L29 80L35 88 M23 552L29 560L35 552"/>
+      <path d="M64 46V66 M544 46V66 M64 56H252 M356 56H544 M72 50L64 56L72 62 M536 50L544 56L536 62"/>
+    </g>
+    <text x="304" y="63" text-anchor="middle">150 cm</text>
+    <text transform="translate(35 320) rotate(-90)" text-anchor="middle">150 cm</text>
+    <text x="64" y="32" class="label">Tag 1</text>
+    <text x="142" y="32" class="note">(0, 150)</text>
+    <g text-anchor="end">
+      <text x="544" y="32" class="label">Tag 2</text>
+      <text x="466" y="32" class="note">(150, 150)</text>
+      <text x="544" y="602" class="label">Tag 3</text>
+      <text x="544" y="626" class="note">(150, 0)</text>
+    </g>
+    <path class="bearing" d="M64 80L279.1 295.1 M544 80L328.9 295.1 M544 560L328.9 344.9"/>
+    <g fill="#233f58" stroke="white" stroke-width="2">
+      <rect x="53" y="69" width="22" height="22"/>
+      <rect x="533" y="69" width="22" height="22"/>
+      <rect x="533" y="549" width="22" height="22"/>
+    </g>
+    <path d="M58 80H70 M64 74V86 M538 80H550 M544 74V86 M538 560H550 M544 554V566" stroke="white" stroke-width="2.5"/>
+    <g id="home">
+      <path d="M64 497V560H150" stroke="#076e70" fill="none" stroke-width="5"/>
+      <path d="M56 499L64 482L72 499Z M148 552L165 560L148 568Z" fill="#076e70"/>
+      <circle cx="64" cy="560" r="9" class="slot"/>
+      <text x="79" y="501" class="origin">+Y</text>
+      <text x="144" y="543" class="origin">+X</text>
+      <text x="64" y="602" class="label">Home</text>
+      <text x="64" y="626" class="note">(0, 0)</text>
+    </g>
+    <!-- Illustrative locations. Cube IDs are learned by the camera. -->
+    <g id="cubes">
+      <g transform="translate(160 272)">
+        <rect x="-12.8" y="-12.8" width="25.6" height="25.6" class="cube"/>
+        <text y="6.5" class="number">4</text>
+      </g>
+      <g transform="translate(326 170)">
+        <rect x="-12.8" y="-12.8" width="25.6" height="25.6" class="cube"/>
+        <text y="6.5" class="number">5</text>
+      </g>
+      <g transform="translate(445 342)">
+        <rect x="-12.8" y="-12.8" width="25.6" height="25.6" class="cube"/>
+        <text y="6.5" class="number">6</text>
+      </g>
+      <g transform="translate(214 438)">
+        <rect x="-12.8" y="-12.8" width="25.6" height="25.6" class="cube"/>
+        <text y="6.5" class="number">7</text>
+      </g>
+    </g>
+    <!-- Example heading 45 degrees. Camera ahead of axle, claw on robot's left. -->
+    <g id="robot" transform="translate(304 320) rotate(45)">
+      <rect x="-23" y="-31" width="46" height="55" rx="6" fill="#e2edf4" stroke="#233f58" stroke-width="3"/>
+      <rect x="-34" y="-13" width="12" height="26" rx="3" fill="#233f58"/>
+      <rect x="22" y="-13" width="12" height="26" rx="3" fill="#233f58"/>
+      <path d="M-28 0H28" stroke="#233f58" stroke-width="2"/>
+      <path d="M-19 -26H-24V-46 M-36 -59V-46H-12V-59" stroke="#233f58" stroke-width="5" fill="none" stroke-linejoin="round"/>
+      <rect x="-9" y="-36" width="18" height="10" rx="2" fill="#087e80"/>
+      <path d="M0 -12V-21 M-5 -16L0 -21L5 -16" fill="none" stroke="#076e70" stroke-width="3"/>
+      <circle r="5" fill="#fff" stroke="#233f58" stroke-width="2"/>
+    </g>
+    <path d="M292 333L255 370H213" class="dim"/>
+    <text x="133" y="376" class="label">Robot</text>
+    <g id="return-area">
+      <rect x="224" y="560" width="160" height="80" fill="#dff4f0" stroke="#076e70" stroke-width="3"/>
+      <g class="slot">
+        <circle cx="246.4" cy="600" r="8"/>
+        <circle cx="284.8" cy="600" r="8"/>
+        <circle cx="323.2" cy="600" r="8"/>
+        <circle cx="361.6" cy="600" r="8"/>
+      </g>
+      <text x="224" y="546" class="note" text-anchor="middle">50</text>
+      <text x="384" y="546" class="note" text-anchor="middle">100</text>
+      <text x="304" y="665" text-anchor="middle" class="origin">Return area</text>
+    </g>
+  </g>
+
+  <path stroke="#d5e0ea" stroke-width="2" d="M582 30V650"/>
+  <g id="key">
+    <text x="612" y="45" class="label">Example setup</text>
+    <path class="bearing" d="M613 85H656"/>
+    <text x="666" y="91">Corner bearings</text>
+    <rect x="621" y="112" width="26" height="26" class="cube"/>
+    <text x="634" y="132" class="number">4</text>
+    <text x="666" y="132">8 cm cube with ID 4</text>
+    <circle cx="634" cy="167" r="9" class="slot"/>
+    <text x="666" y="173">Slot centre</text>
+    <text x="612" y="216" class="note">Grid spacing is 25 cm.</text>
+    <text x="612" y="240" class="note">All coordinates are in cm.</text>
+  </g>
+
+  <!-- Enlarged return area at 5.2 units/cm. Push spans y = -6 to -19 cm. -->
+  <g id="slot-detail">
+    <path d="M612 270H890" stroke="#d5e0ea" stroke-width="2"/>
+    <text x="612" y="308" class="label">Return area</text>
+    <text x="612" y="337" class="note">50 × 25 cm, viewed from above</text>
+    <text x="622" y="382" class="note">x = 50</text>
+    <text x="882" y="382" text-anchor="end" class="note">x = 100</text>
+    <rect x="622" y="395" width="260" height="130" fill="#e5f6f2" stroke="#076e70" stroke-width="3"/>
+    <path d="M622 395H882" stroke="#233f58" stroke-width="4"/>
+    <path d="M658.4 426.2V493.8 M720.8 426.2V493.8 M783.2 426.2V493.8 M845.6 426.2V493.8" stroke="#076e70" stroke-width="3"/>
+    <path d="M651.4 486.8L658.4 493.8L665.4 486.8 M713.8 486.8L720.8 493.8L727.8 486.8 M776.2 486.8L783.2 493.8L790.2 486.8 M838.6 486.8L845.6 493.8L852.6 486.8" stroke="#076e70" stroke-width="3" fill="none"/>
+    <g class="slot">
+      <circle cx="658.4" cy="460" r="16"/><circle cx="720.8" cy="460" r="16"/>
+      <circle cx="783.2" cy="460" r="16"/><circle cx="845.6" cy="460" r="16"/>
+    </g>
+    <g text-anchor="middle">
+      <text x="658.4" y="466" class="slotnum">1</text><text x="720.8" y="466" class="slotnum">2</text>
+      <text x="783.2" y="466" class="slotnum">3</text><text x="845.6" y="466" class="slotnum">4</text>
+      <text x="658.4" y="551">57</text><text x="720.8" y="551">69</text>
+      <text x="783.2" y="551">81</text><text x="845.6" y="551">93</text>
+      <text x="752" y="578" class="note">Slot centres at y = −12.5</text>
+    </g>
+    <text x="612" y="618" class="note">Arrows show the predicted</text>
+    <text x="612" y="641" class="note">13 cm of cube travel per push.</text>
+  </g>
+</svg>

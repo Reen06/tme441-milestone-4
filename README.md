@@ -1,91 +1,114 @@
 # TME 441 Milestone 4 · Cleaning up the playpen
 
-Our Arduino Mega 2560 robot starts at an unknown position and heading in a square arena. Its task is to find four tagged cubes, carry each to a narrow return area, flip it twice and push it into place. After the fourth delivery, the robot heads home.
+In [Milestone 3](https://github.com/Reen06/tme441-milestone-3) we got our Arduino Mega 2560 robot to pick up a cube and flip it. For Milestone 4 we had to find four cubes, carry them one at a time to a 50 × 25 cm return area, flip each one twice and push it into place. Once we moved the last cube, the robot had to drive home.
 
-We built on the [Milestone 3 claw and drivetrain](https://github.com/Reen06/tme441-milestone-3). Three fixed landmarks help the robot find its starting pose. Each cube has a unique AprilTag repeated on all six faces, so the robot can recognize a delivered cube from any side and skip it.
+Home was always the bottom-left corner, but we could start the robot anywhere it had room to turn, facing any direction. The encoders only tracked wheel travel, so we needed a way to figure out where we started. We put an AprilTag at each of the other three corners and had the robot turn in place to find them.
 
-[Field setup](#set-up-the-field) · [Arduino sketch](tme441-milestone-4.ino) · [Clone and upload](#clone-and-upload) · [Wiring](#hardware-and-wiring) · [Commands](#serial-monitor-commands) · [Floor checks](#repeat-the-run)
+[Field layout](#field-layout) · [Arduino sketch](tme441-milestone-4.ino) · [Upload](#clone-and-upload) · [Wiring](#hardware-and-wiring) · [Serial commands](#serial-monitor-commands) · [Floor tests](#repeat-the-run)
 
-## Set up the field
+## Field layout
 
-Mark a **150 × 150 cm** square. Home is the bottom-left corner facing right along +X. Distances refer to the midpoint of the drive axle unless a sensor or cube is named.
+![Overhead plan of the 150 cm square playpen. Home is at the lower left facing right. Tags 1, 2 and 3 mark the other corners clockwise. Four example cubes sit inside the field and four return slots sit below it.](docs/playpen.svg)
 
-```text
-             +Y
-              ↑
-  150   ID 1  ┌──────────────────────────────┐  ID 2
-              │                              │
-              │   Four cubes, each with      │
-              │   its own learned ID         │
-              │                              │
-    0   Home  └─────────┬──────────┬─────────┘  ID 3  → +X
-                        │ 1 2 3 4  │  return slots
-  −25                   └──────────┘
-              0        50         100       150 cm
-```
+The dashed lines show the directions to the three tags as the robot turns. The robot and cube positions are examples. We measure the robot's position at the midpoint of the drive axle.
 
-- Use the [printable tag sheets](docs/april-tags/). Keep a white margin around each pattern and use a consistent print scale for the cubes. The model assumes 8 cm cubes. Recheck the range fit if you change tag size.
-- Set the HuskyLens to **Tag Recognition**, turn on **Learn Multiple** and verify the learned IDs on the display. Mount IDs **1** at (0, 150), **2** at (150, 150) and **3** at (150, 0), facing inward and above the cubes. The printed number alone doesn't set the learned ID.
-- Teach four distinct cube IDs, for example **4, 5, 6, 7**. Check every face. The firmware considers any positive learned ID outside 1–3, so keep unrelated learned tags out of view.
-- Tape a **50 × 25 cm** return area at x = 50–100 cm and y = −25–0 cm. The four slot centres are at x = 57, 69, 81 and 93 cm, all at y = −12.5 cm. Start with this area empty.
+Tape off a **150 × 150 cm** square. Measure from home at **(0, 0)**, with +X to the right and +Y up the drawing.
 
-## From an unknown start to four deliveries
+- **Corner tags.** Mount ID 1 at (0, 150), ID 2 at (150, 150) and ID 3 at (150, 0). Face them inward, high enough for the camera to see over the cubes.
+- **Cubes.** We used 8 cm cubes with the same tag on all six faces of each cube. Give each cube a different ID so we can skip it after delivery, even after it's flipped. Print the [AprilTags](docs/april-tags/) at a consistent scale with a white border.
+- **Return area.** Extend the tape 25 cm outside the field between x = 50 and 100 cm. Leave this area empty. The four dots mark the midpoints of the planned pushes at x = 57, 69, 81 and 93 cm, all at y = −12.5 cm.
+
+Set the HuskyLens to **Tag Recognition** and turn on **Learn Multiple**. Check the IDs on the camera display as you teach it each tag. The sketch uses the learned ID, which can differ from the number in the image filename. We reserved 1–3 for the corners. Any other positive ID can be a cube, so keep unrelated tags out of view.
+
+## Navigation and pickup
+
+<details>
+<summary>Control flow for a full run</summary>
 
 ```mermaid
 flowchart TD
-    A["Fit the starting pose from three corner bearings"] --> B["Scan for an unhandled cube"]
-    B --> C{"Candidate found?"}
-    C -->|No| D["Visit another search station"]
-    D --> B
-    C -->|Yes| E["Centre one face, approach and grip"]
-    E --> F["Map other cubes and plan a carry route"]
-    F --> G["Choose a clear slot and release"]
-    G --> H["Flip, reapproach, flip again and push"]
-    H --> I{"Four deliveries recorded?"}
-    I -->|No| B
-    I -->|Yes| J["Return home facing positive X"]
+    Start["Locate the robot from the three corner tags"] --> Scan["Scan for a cube we haven't moved"]
+    Scan --> Found{"Cube in view?"}
+    Found -->|No| Move["Try the next search position"]
+    Move --> Scan
+    Found -->|Yes| Pick["Line up the claw and pick up the cube"]
+    Pick --> Carry["Find a clear route to an unused slot"]
+    Carry --> Drop["Release, flip twice and push"]
+    Drop --> Count{"Four deliveries recorded?"}
+    Count -->|No| Scan
+    Count -->|Yes| Home["Return to home facing +X"]
 ```
 
-The diagram follows the successful path. [runPlaypen()](playpen.ino) stops early on a failed search, movement or delivery. The default sketch expects **four** completed deliveries. It won't declare success with only two or three cubes.
+The [main loop](playpen.ino) expects four different cube IDs. If the robot runs out of search positions or can't complete a delivery, it stops and reports where it got stuck.
 
-### 1. Find the field in the robot's coordinate system
+</details>
 
-The encoders tell us how far we have moved since startup. They can't tell us where we started. [collectCornerSightings()](localization.ino) samples headings 20° apart, keeping the most centred usable sighting of each corner over up to two sweeps. The camera sits 11 cm ahead of the axle, so each observation has a different camera position as the robot turns.
+### Locating the drive axle
 
-For each possible starting point, `scoreFieldOrigin()` asks how far the local map would have to rotate for each sightline to meet its surveyed corner. A good estimate makes all three rotations agree. `estimateFieldPose()` searches in 10 cm, 2 cm and 0.4 cm increments. Missing landmarks or a root-mean-square disagreement above 2.5° stop the run. That threshold measures how well the bearings agree. Absolute position error must be measured on the floor.
+We mounted the HuskyLens **11 cm ahead of the axle**. When the robot turns in place, the camera travels in a circle. We had to account for where the lens was each time it saw a tag.
 
-After the fit, [updateOdometry()](odometry.ino) integrates signed encoder changes. We used 8 cm wheels and 1,632.67 encoder counts per wheel revolution. With wheel travel in cm and a 17.5 cm track, the axle travel and heading change are
+[collectCornerSightings()](localization.ino) turns the robot in 20° increments and keeps the most centred usable view of each tag over one or two sweeps. For each possible starting position, `scoreFieldOrigin()` works out what the robot's initial heading would have been based on each tag. All three should give us about the same answer.
+
+We try positions 10 cm apart, then narrow the spacing to 2 cm and finally 0.4 cm around the best fit. If a tag is missing or the root-mean-square heading error exceeds 2.5°, the robot stops. The 2.5° limit checks agreement between the three bearings. We still need to measure the axle position on the floor to check accuracy.
+
+<details>
+<summary>Wheel encoders and odometry</summary>
+
+Once we have a starting position and heading, [updateOdometry()](odometry.ino) tracks the robot using the change in each encoder count. Our wheels are 8 cm in diameter, with 1,632.67 counts per revolution and 17.5 cm between wheel centres. For signed wheel travel in cm, the distance along the axle midpoint's path and the heading change in radians are
 
 $$
 \Delta s = \frac{\Delta s_L + \Delta s_R}{2}, \qquad
 \Delta\theta = \frac{\Delta s_R - \Delta s_L}{17.5}.
 $$
 
-The heading change is in radians. [moveWheels()](driving.ino) accepts signed left and right travel in cm and a speed ceiling in cm/s. It brakes each wheel at its target and reports failure on timeout or stall. The [wheel controller](motor_control.h) samples at 20 ms intervals with proportional and integral gains of 0.1 and 0.001 and zero derivative gain.
+[moveWheels()](driving.ino) takes a distance for each wheel and a maximum speed in cm/s. It brakes each wheel at its target and reports a stall or timeout. The [wheel controller](motor_control.h) runs at 20 ms intervals with proportional and integral gains of 0.1 and 0.001 and zero derivative gain.
 
-### 2. Find a cube and line up one face
+</details>
 
-We scan in 30° steps. If the current view doesn't yield a pickup, [playpen.ino](playpen.ino) starts at the nearest station on a 5 × 5 grid, then follows a serpentine order. Search legs are at most 16 cm. The robot checks sonar and its estimated distance to the tape as it goes.
+### Lining up the claw
 
-[measureTag()](camera.ino) uses horizontal centre $u$ and height $h$ in pixels. The bearing is $\arctan((160-u)/250)$ and the forward distance estimate is $3489/h-3$ cm. Dividing by the cosine of the bearing gives slant range. The software rejects estimates above 300 cm. Actual detection range depends on whether the camera can read the tag. A suspect out-of-field estimate can get a second look using a sonar reading within 50 cm.
+In our [Milestone 3 tests](https://github.com/Reen06/TME441/blob/fa782549cf82d1ae8d1f6ea4c44ae7661c0c63a5/stages/Milestone%203/TESTING_LOG.md), we tried pushing the cube 3 cm to square it up. That worked at small angles. At about 45°, the corner of the cube caught on the ultrasonic sensor and the cube wouldn't turn.
 
-At an angle, the camera can see two faces of the same cube. Instead of the Milestone 3 push, [alignToSingleFace()](navigation.ino) uses 5 cm lateral adjustments and checks for three centred readings within ±2° with one face visible. The [ultrasonic sensor](sensors.ino) takes over for the 5.5 cm stop.
+For Milestone 4 we moved the robot sideways until the camera could see one face of the cube. [alignToSingleFace()](navigation.ino) makes 5 cm adjustments as needed and checks for three consecutive views with one face centred within ±2°. The [ultrasonic sensor](sensors.ino) handles the final approach and stops the robot 5.5 cm from the face.
 
-[moveToGrabPosition()](claw.ino) backs up 16 cm and checks again. If two faces remain, it can move 16 cm right and reapproach. With a single face, it shifts 7.5 cm right to line up the offset claw, verifies the view, lowers the assembly and drives 16.5 cm in. Each lateral move uses a turn, a straight drive and a turn back.
+At that point the camera is lined up, but the claw is still 7.5 cm to the left. [moveToGrabPosition()](claw.ino) backs up 16 cm to make room, checks the view, then shifts the robot 7.5 cm to the right. With two drive wheels, each sideways move takes a turn, a straight drive and a turn back. We check for one face again before lowering the claw and driving the last 16.5 cm.
 
-### 3. Plan a route around the other cubes
+<details>
+<summary>Finding a cube and estimating its distance</summary>
 
-We keep the closest observation of each mapped cube. Once the claw has picked one up, the code removes its ID from the obstacle map and ignores it in new frames. [planCarryWaypoint()](return_area.ino) tries a straight path first. If blocked, it searches an 11 × 11 grid, ranking paths by distance travelled plus straight-line distance remaining. A segment needs 27 cm of loaded sweep radius plus 9 cm around a mapped cube.
+We scan in 30° steps. If we don't see a cube we can pick up, [findNextBlock()](playpen.ino) starts at the nearest point on a 5 × 5 grid and works back and forth across the rows. The robot drives at most 16 cm per search step, checking sonar and the estimated distance to the tape.
 
-The planner returns the next waypoint. `moveToReturnLane()` drives up to 10 cm at a time and updates the map on the way to y = 33 cm. The robot tries unused slots from left to right and checks the approach lane again before releasing. This model only knows about obstacles it has mapped.
+[measureTag()](camera.ino) uses the tag's horizontal centre $u$ and height $h$ in pixels. The bearing is $\arctan((160-u)/250)$ and the forward distance estimate is $3489/h-3$ cm. We divide by the cosine of the bearing to get the slant range. Check these camera constants against known distances if you change the tag size or camera.
 
-### 4. Work backwards from a slot
+The code rejects estimates over 300 cm. How far away we can actually see a cube depends on whether the camera can read its tag. If a cube appears to be outside the field, the robot can turn toward it and use a sonar reading within 50 cm to recheck its position. If we see two faces after backing up for a pickup, the robot can move 16 cm right and approach the cube again.
 
-Take slot 1 at **(57, −12.5)**. Facing south, the claw is 7.5 cm east of the axle, so the axle aims for **x = 49.5 cm**. We model the cube centre as 20 cm forward at release and allow 2 cm of travel per flip. Of the 20 cm final push, the model assigns 5 cm to closing the backup gap and 2 cm to catching up with the cube. That leaves 13 cm of predicted cube travel.
+</details>
 
-To centre that travel on the slot, we aim to release at axle **y = −12.5 + 24 + 13/2 = 18 cm**. `blockFitsReturnArea()` checks the predicted footprint before opening the claw. Floor friction, slip and heading drift can all change where the cube actually lands.
+### Carrying a cube past the other three
 
-After release we back off 9.5 cm, turn 2° counterclockwise and flip. For the second flip we reverse another 20 cm, shift the sonar into line and approach to a 14.5 cm reading. We shift back to the claw, flip again, push forward 20 cm and back away 7.5 cm. After four sequences, `returnToStart()` aims for (0, 0) facing +X with encoder tolerances of 3 cm and 3°.
+The robot needs more room to turn with a cube in the claw. We allow 27 cm for the loaded robot to swing around the axle midpoint and another 9 cm around each mapped cube. That keeps the planned axle path at least **36 cm** from the centre of each obstacle on the map.
+
+We keep the closest view of each cube and remove the one we're carrying from the map. [planCarryWaypoint()](return_area.ino) checks for a straight path first. If another cube is in the way, it searches an 11 × 11 grid and ranks routes by the distance travelled plus the straight-line distance left to go.
+
+The robot moves up to 10 cm at a time, checking the camera and the next stretch of floor as it works toward y = 33 cm. It tries unused slots from left to right and checks the lane again after turning toward the return area. A cube the camera missed can still be in the way.
+
+### Where to release the cube
+
+For slot 1 we want the cube to pass through **(57, −12.5) cm** halfway through the final push. The robot faces south, so the claw sits 7.5 cm to the right of the axle midpoint on the drawing. That puts the axle at **x = 57 − 7.5 = 49.5 cm**.
+
+We drive forward 20 cm on the last push, but we back up 5 cm during the second flip and estimate that the cube moves 2 cm away from us. It takes 7 cm just to close that gap. That leaves **13 cm of predicted cube travel**.
+
+We model the cube centre as 20 cm ahead of the axle at release. To find where the axle should stop, we add that offset, the travel from both flips and half the push to the slot's y-coordinate.
+
+$$
+y_{\text{axle}} = -12.5 + 20 + 2(2) + \frac{13}{2} = 18\ \text{cm}
+$$
+
+That leaves very little room for error. [blockFitsReturnArea()](return_area.ino) allows half the diagonal of an 8 cm cube at both ends of the push in case the cube is turned. Subtract the 13 cm of travel from the 25 cm depth and we have 6 cm on either end for the cube. Half the diagonal takes up 5.66 cm of that, leaving just **3.4 mm** of calculated clearance. In a software test, changing the axle position from y = 18.0 to 18.4 cm made the check fail for all four slots. The actual clearance depends on how much the wheels slip and how far the cube moves on each flip.
+
+After release we back up 9.5 cm. We kept the 2° counterclockwise correction from Milestone 3 because the robot drifted clockwise when it backed up. We flip the cube once, reverse another 20 cm, line up the ultrasonic sensor and approach until it reads 14.5 cm. We shift back to the claw, flip the cube again, push forward 20 cm and back away 7.5 cm.
+
+After four deliveries, [returnToStart()](odometry.ino) drives back to **(0, 0) facing +X**. It checks the encoder estimate against tolerances of 3 cm and 3°.
 
 ## Clone and upload
 
@@ -96,7 +119,7 @@ cd tme441-milestone-4
 
 1. Open [tme441-milestone-4.ino](tme441-milestone-4.ino) in Arduino IDE 2. Keep the cloned folder name so it matches the main sketch. The other tabs and local headers open alongside it.
 2. In Boards Manager, install **Arduino AVR Boards** if missing and choose **Arduino Mega or Mega 2560** with the ATmega2560. The AVR core supplies EEPROM.
-3. In Library Manager, install **Encoder** by Paul Stoffregen and **Servo** by Arduino if missing. Add [DFRobot HUSKYLENS 1.0.1](https://raw.githubusercontent.com/Reen06/TME441/fa782549cf82d1ae8d1f6ea4c44ae7661c0c63a5/stages/Milestone%202/reference/HUSKYLENSArduino/HUSKYLENS.zip) using **Sketch → Include Library → Add .ZIP Library**. This ZIP comes from the course archive. We did not record exact versions of Encoder and Servo.
+3. In Library Manager, install **Encoder** by Paul Stoffregen and **Servo** by Arduino if missing. Add [DFRobot HUSKYLENS 1.0.1](https://raw.githubusercontent.com/Reen06/TME441/fa782549cf82d1ae8d1f6ea4c44ae7661c0c63a5/stages/Milestone%202/reference/HUSKYLENSArduino/HUSKYLENS.zip) using **Sketch → Include Library → Add .ZIP Library**. This ZIP comes from the course archive. We didn't record which versions of Encoder and Servo we used.
 4. Disconnect drive power for the first upload, keep the claw clear and select the Mega's USB port. Click **Verify**, then **Upload**. Close other programs using that port first.
 5. Open Serial Monitor at **9600 baud** with **Newline** or **Both NL & CR**. Confirm the startup banner reads `MILESTONE 4`. On reset, send `pos` during the five-second countdown to stay in the menu. **Without input, the robot starts automatically.**
 
@@ -118,11 +141,11 @@ We used two independently driven wheels with quadrature encoders. A front-facing
 | Arm servo | 6 | Signal, 0% closed and 100% open |
 | 28BYJ-48 winch via ULN2003 | 24, 25, 26, 27 | IN1 through IN4, 2,048 full steps per output revolution |
 
-The table covers signal wiring. Choose motor drivers and power supplies that match your actuators and use a common signal ground.
+These are the signal connections. Size the motor drivers and power supplies for your motors and tie the signal grounds together.
 
-### Establish the claw reference
+### Zeroing the claw
 
-The Mega stores the last commanded arm position and winch step count in EEPROM. Neither tells us whether a gear slipped. Re-establish zero after a rebuild, a missed step or a power loss mid-move.
+The claw has no position sensors. The Mega saves the last arm command and winch step count in EEPROM, so it can't tell if a gear slipped. Set zero again after a rebuild, a missed step or a power loss during a move.
 
 1. Enter the menu with `pos`. Support the assembly and send `release` to detach the servo and de-energize the winch.
 2. Confirm the closed arm lines up with the servo's closed position. Bring the assembly fully down using small downward nudges if needed. Avoid forcing the stepper gearbox.
@@ -131,7 +154,9 @@ The Mega stores the last commanded arm position and winch step count in EEPROM. 
 
 ## Serial Monitor commands
 
-Send one line at a time, with single spaces and decimal points. The [parser](claw_calibration.ino) ignores case and trims the ends. Use complete numbers because malformed text can be interpreted as zero. Wait for the position report or the end of the camera diagnostic before sending the next command.
+For a quick check, send `pos` during the five-second countdown, then send `tags` with a cube in front of the camera. You'll get one frame with the learned ID, estimated range and sonar reading. Turn the cube and send `tags` again. The ID should stay the same.
+
+Send one line at a time and wait for the response. The [parser](claw_calibration.ino) ignores case and trims the ends. Use single spaces and check your numbers before sending a move. A typo like `open oops` can close the arm because the parser reads the invalid number as zero.
 
 | Command | What happens |
 | --- | --- |
@@ -172,9 +197,11 @@ These commands change settings in RAM. Use `pos` to inspect them and copy the va
 
 1. **Check the geometry.** In [playpen_settings.h](playpen_settings.h), compare the sensor and camera offsets, 20 cm search footprint and 27 cm loaded sweep radius with your build. Use [driving.ino](driving.ino) for wheel calibration and [claw_settings.h](claw_settings.h) for grab and flip geometry.
 2. **Check the camera before driving.** Send `pos` during the countdown, then send `tags` from the menu. A `tags` report shows one frame. Repeat it with each sign and cube visible. Check for reserved corners, distinct cube IDs and sensible sonar distances.
-3. **Test the claw on its own.** With a hand-placed cube, send `test grab`. For `flip test` use a clear floor with room to reverse, turn and drive forward. Mark the original top face and watch both flips. This test skips the field-boundary check during the second approach.
-4. **Launch.** Place four cubes inside the field. Leave room for the initial turn and keep all three corner signs visible during the sweep. Send `run` from the startup menu. Watch for `Corner tag acquired` three times, then `Corner bearing fit RMS`, `Picking up tag` and `Return area slot`.
-5. **Check the outcome.** Compare `Blocks removed` against the actual cubes. Measure clearance to the tape after each push, record the final axle position and heading, and repeat from another starting pose. `Cleanup complete.` means the firmware completed its motions and home checks. There is no grip sensor or independent confirmation of cube orientation.
+3. **Test one pickup and both flips.** With a hand-placed cube, send `test grab`. For `flip test` use a clear floor with room to reverse, turn and drive forward. Mark the original top face and watch both flips. This test skips the field-boundary check during the second approach.
+4. **Launch.** Mark the top of each cube and place all four inside the field. Leave room for the initial turn and keep all three corner signs visible during the sweep. Send `run` from the startup menu. Watch for `Corner tag acquired` three times, then `Corner bearing fit RMS`, `Picking up tag` and `Return area slot`.
+5. **Check the outcome.** Count the cubes inside the return area and compare that with `Blocks removed`. Check the marked faces, measure the clearance to the tape and record where the axle actually stopped relative to home. Repeat from a different starting position and heading.
+
+The robot counts a delivery when it finishes the motions. It has no grip sensor, so a missed pickup or a cube sliding instead of flipping can still give you a `Cleanup complete.` message.
 
 ### If a run ends early
 
@@ -186,7 +213,9 @@ These commands change settings in RAM. Use `pos` to inspect them and copy the va
 | `Predicted block placement crosses the return-area tape` | Compare the axle estimate with a floor mark. Check the claw offset, flip travel and wheel calibration. |
 | Search ends before four | Check all four IDs and the delivery count. A previously handled ID is skipped. |
 
-The default [main sketch](tme441-milestone-4.ino) uses `LOCALIZE_AT_START = true` and `ORGANIZE_BLOCKS = true` from [playpen_settings.h](playpen_settings.h). For a fixed start, disable localization and place the axle at home facing +X. Disabling organization selects nearest-edge delivery. For continuous stationary readings, set `CALIBRATION_MODE = true` in the sketch, choose `CALIBRATION_TAG_ID` and upload. Restore normal mode and upload again before driving.
+### Other operating modes
+
+The [main sketch](tme441-milestone-4.ino) uses `LOCALIZE_AT_START = true` and `ORGANIZE_BLOCKS = true` from [playpen_settings.h](playpen_settings.h). For a fixed start, disable localization and place the axle at home facing +X. Disabling organization selects nearest-edge delivery. For continuous stationary readings, set `CALIBRATION_MODE = true` in the sketch, choose `CALIBRATION_TAG_ID` and upload. Restore normal mode and upload again before driving.
 
 ## Team and source
 
