@@ -54,12 +54,10 @@ We try positions 10 cm apart, then narrow the spacing to 2 cm and finally 0.4 cm
 <details>
 <summary>Wheel encoders and odometry</summary>
 
-Once we have a starting position and heading, [updateOdometry()](odometry.ino) tracks the robot using the change in each encoder count. Our wheels are 8 cm in diameter, with 1,632.67 counts per revolution and 17.5 cm between wheel centres. For signed wheel travel in cm, the distance along the axle midpoint's path and the heading change in radians are
+Once we have a starting position and heading, [updateOdometry()](odometry.ino) tracks the robot using the change in each encoder count. Our wheels are 8 cm in diameter, with 1,632.67 counts per revolution and 17.5 cm between wheel centres. We use *L* and *R* for the distance each wheel travelled in cm since the last reading. Reverse travel is negative.
 
-$$
-\Delta s = \frac{\Delta s_L + \Delta s_R}{2}, \qquad
-\Delta\theta = \frac{\Delta s_R - \Delta s_L}{17.5}.
-$$
+- Axle midpoint travel in cm = (L + R) / 2
+- Heading change in radians = (R − L) / 17.5
 
 [moveWheels()](driving.ino) takes a distance for each wheel and a maximum speed in cm/s. It brakes each wheel at its target and reports a stall or timeout. The [wheel controller](motor_control.h) runs at 20 ms intervals with proportional and integral gains of 0.1 and 0.001 and zero derivative gain.
 
@@ -78,7 +76,12 @@ At that point the camera is lined up, but the claw is still 7.5 cm to the left. 
 
 We scan in 30° steps. If we don't see a cube we can pick up, [findNextBlock()](playpen.ino) starts at the nearest point on a 5 × 5 grid and works back and forth across the rows. The robot drives at most 16 cm per search step, checking sonar and the estimated distance to the tape.
 
-[measureTag()](camera.ino) uses the tag's horizontal centre $u$ and height $h$ in pixels. The bearing is $\arctan((160-u)/250)$ and the forward distance estimate is $3489/h-3$ cm. We divide by the cosine of the bearing to get the slant range. Check these camera constants against known distances if you change the tag size or camera.
+[measureTag()](camera.ino) uses the tag's horizontal centre *u* and height *h*, both in pixels.
+
+- Bearing in radians = atan((160 − u) / 250)
+- Forward distance in cm = (3489 / h) − 3
+
+We divide the forward distance by the cosine of the bearing to get the slant range. Check these camera constants against known distances if you change the tag size or camera.
 
 The code rejects estimates over 300 cm. How far away we can actually see a cube depends on whether the camera can read its tag. If a cube appears to be outside the field, the robot can turn toward it and use a sonar reading within 50 cm to recheck its position. If we see two faces after backing up for a pickup, the robot can move 16 cm right and approach the cube again.
 
@@ -98,11 +101,9 @@ For slot 1 we want the cube to pass through **(57, −12.5) cm** halfway through
 
 We drive forward 20 cm on the last push, but we back up 5 cm during the second flip and estimate that the cube moves 2 cm away from us. It takes 7 cm just to close that gap. That leaves **13 cm of predicted cube travel**.
 
-We model the cube centre as 20 cm ahead of the axle at release. To find where the axle should stop, we add that offset, the travel from both flips and half the push to the slot's y-coordinate.
+At release, the cube centre is 20 cm ahead of the axle. We estimate 2 cm of travel per flip, or 4 cm total. Halfway through the push, the cube has moved another 6.5 cm. Working back from the slot centre gives us the axle position at release.
 
-$$
-y_{\text{axle}} = -12.5 + 20 + 2(2) + \frac{13}{2} = 18\ \text{cm}
-$$
+**y = −12.5 + 20 + 4 + 6.5 = 18 cm**
 
 That leaves very little room for error. [blockFitsReturnArea()](return_area.ino) allows half the diagonal of an 8 cm cube at both ends of the push in case the cube is turned. Subtract the 13 cm of travel from the 25 cm depth and we have 6 cm on either end for the cube. Half the diagonal takes up 5.66 cm of that, leaving just **3.4 mm** of calculated clearance. In a software test, changing the axle position from y = 18.0 to 18.4 cm made the check fail for all four slots. The actual clearance depends on how much the wheels slip and how far the cube moves on each flip.
 
